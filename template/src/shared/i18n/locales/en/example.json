@@ -1,0 +1,17 @@
+{
+  "home": {
+    "title": "Home",
+    "loading": "Loading…",
+    "error": "Could not load items.",
+    "retry": "Retry",
+    "listA11y": "Example items"
+  },
+  "detail": {
+    "idLabel": "ID:"
+  },
+  "settings": {
+    "title": "Settings",
+    "email": "Email",
+    "logout": "Logout"
+  }
+}

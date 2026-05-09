@@ -1,0 +1,138 @@
+# Runs when EITHER:
+#   1) You push to main and the *latest commit on that push* has a message starting with "release:"
+#   2) You run the workflow manually (Actions → "Release to Play Store" → Run workflow)
+#
+# NOT triggered by: merge commits whose message is "Merge pull request ...",
+# or commits like "feat: ..." — those SKIP the job by design.
+#
+# Push example:
+#   git commit -m "release: 1.1.0"
+#   git push origin main
+#
+# Manual run: Actions tab → this workflow → Run workflow → enter version (e.g. 1.1.0)
+#
+# Required GitHub repo secrets:
+#   PLAY_SERVICE_ACCOUNT_JSON, KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
+
+name: Release to Play Store
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version only, e.g. 1.2.0 (no "v" prefix)'
+        required: true
+        type: string
+
+jobs:
+  release:
+    if: github.event_name == 'workflow_dispatch' || (github.event.head_commit != null && startsWith(github.event.head_commit.message, 'release:'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      PLAY_TRACK: production
+      PLAY_RELEASE_STATUS: draft
+
+    steps:
+      - name: Resolve version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VER="${{ inputs.version }}"
+          else
+            MSG="${{ github.event.head_commit.message }}"
+            VER=$(echo "$MSG" | sed -n 's/^release:[[:space:]]*//p' | head -1 | xargs)
+          fi
+          if [[ -z "$VER" ]]; then
+            echo "::error::Could not resolve version (workflow_dispatch needs input; push needs commit message like 'release: 1.0.0')"
+            exit 1
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "Resolved version: $VER"
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check tag does not exist
+        run: |
+          if git rev-parse "v${{ steps.version.outputs.version }}" >/dev/null 2>&1; then
+            echo "::error::Tag v${{ steps.version.outputs.version }} already exists"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+
+      - run: npm ci
+
+      - name: Bump Android version
+        run: |
+          FILE="android/app/build.gradle"
+          OLD_CODE=$(grep -oP 'versionCode \K\d+' "$FILE")
+          NEW_CODE=$((OLD_CODE + 1))
+          sed -i "s/versionCode $OLD_CODE/versionCode $NEW_CODE/" "$FILE"
+          sed -i "s/versionName \".*\"/versionName \"${{ steps.version.outputs.version }}\"/" "$FILE"
+          echo "versionCode: $OLD_CODE → $NEW_CODE"
+          echo "versionName: → ${{ steps.version.outputs.version }}"
+
+      - name: Decode release keystore
+        run: |
+          mkdir -p android/keystores
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/keystores/rntemplate-release.keystore
+
+      - name: Write keystore.properties
+        run: |
+          cat > android/keystore.properties <<EOF
+          storeFile=keystores/rntemplate-release.keystore
+          storePassword=${{ secrets.KEYSTORE_PASSWORD }}
+          keyAlias=${{ secrets.KEY_ALIAS }}
+          keyPassword=${{ secrets.KEY_PASSWORD }}
+          EOF
+
+      - name: Write Play service account JSON
+        run: echo '${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}' > android/play-upload.json
+
+      - name: Fastlane upload to Play Store
+        env:
+          PLAY_JSON_KEY_PATH: android/play-upload.json
+          ANDROID_PACKAGE_NAME: com.rntemplate.app
+        run: bundle exec fastlane android release
+
+      - name: Commit version bump
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add android/app/build.gradle
+          git commit -m "chore: bump versionCode for v${{ steps.version.outputs.version }}" || echo "No changes to commit"
+          git push origin main
+
+      - name: Create git tag
+        run: |
+          git tag "v${{ steps.version.outputs.version }}"
+          git push origin "v${{ steps.version.outputs.version }}"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v${{ steps.version.outputs.version }}" \
+            --title "v${{ steps.version.outputs.version }}" \
+            --notes "Released v${{ steps.version.outputs.version }} to Google Play (${{ env.PLAY_TRACK }} track)." \
+            --latest

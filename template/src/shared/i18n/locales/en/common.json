@@ -1,0 +1,11 @@
+{
+  "app": {
+    "name": "RN Template",
+    "loading": "Loading..."
+  },
+  "actions": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "retry": "Retry"
+  }
+}

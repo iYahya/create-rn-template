@@ -1,0 +1,2 @@
+app_identifier(ENV["IOS_APP_IDENTIFIER"] || "com.rntemplate.app")
+package_name(ENV["ANDROID_PACKAGE_NAME"] || "com.rntemplate.app")

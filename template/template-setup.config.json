@@ -1,0 +1,14 @@
+{
+  "defaults": {
+    "displayName": "RN Template",
+    "slug": "rn-template",
+    "slugCompact": "rntemplate",
+    "iosBundle": "com.rntemplate.app",
+    "androidPackage": "com.rntemplate.app",
+    "iosProduct": "RnTemplateApp"
+  },
+  "notes": [
+    "After changing identifiers, run: cd ios && pod install (if you use CocoaPods workspace).",
+    "For a clean native tree: npx expo prebuild --clean (will regenerate android/ios from app config)."
+  ]
+}

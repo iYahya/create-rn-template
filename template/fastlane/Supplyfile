@@ -1,0 +1,9 @@
+# Defaults for upload_to_play_store (lanes can override).
+# Requires PLAY_JSON_KEY_PATH in fastlane/.env for uploads.
+
+package_name(ENV["ANDROID_PACKAGE_NAME"] || "com.rntemplate.app")
+
+skip_upload_apk(true)
+skip_upload_metadata(true)
+skip_upload_images(true)
+skip_upload_screenshots(true)

@@ -1,0 +1,39 @@
+{
+  "name": "create-rn-template",
+  "version": "1.0.1",
+  "description": "Scaffold an Expo + React Native feature-first app (auth + example feature, tests, Fastlane, Maestro, Detox)",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "create-rn-template": "./bin/create-rn-template.mjs"
+  },
+  "files": [
+    "bin",
+    "template"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "expo",
+    "react-native",
+    "template",
+    "scaffold",
+    "create-app",
+    "typescript"
+  ],
+  "dependencies": {
+    "prompts": "^2.4.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iYahya/create-rn-template.git"
+  },
+  "bugs": {
+    "url": "https://github.com/iYahya/create-rn-template/issues"
+  },
+  "homepage": "https://github.com/iYahya/create-rn-template#readme",
+  "publishConfig": {
+    "access": "public"
+  }
+}

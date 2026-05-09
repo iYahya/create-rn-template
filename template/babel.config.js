@@ -1,0 +1,20 @@
+module.exports = function (api) {
+  api.cache(true);
+  return {
+    presets: ['babel-preset-expo'],
+    plugins: [
+      [
+        'module-resolver',
+        {
+          root: ['./src'],
+          alias: {
+            '@assets': './assets',
+            '@features': './src/features',
+            '@shared': './src/shared',
+            '@tests': './src/__tests__',
+          },
+        },
+      ],
+    ],
+  };
+};

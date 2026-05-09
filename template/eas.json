@@ -1,0 +1,52 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "android-beta": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk",
+        "autoIncrement": true
+      }
+    },
+    "android-release": {
+      "android": {
+        "buildType": "app-bundle",
+        "autoIncrement": true
+      }
+    },
+    "ios-beta": {
+      "distribution": "internal",
+      "ios": {
+        "simulator": false,
+        "autoIncrement": true
+      }
+    },
+    "ios-release": {
+      "ios": {
+        "simulator": false,
+        "autoIncrement": true
+      }
+    }
+  },
+  "submit": {
+    "android-beta": {
+      "android": {
+        "track": "internal"
+      }
+    },
+    "android-release": {
+      "android": {
+        "track": "production"
+      }
+    },
+    "ios-beta": {
+      "ios": {}
+    },
+    "ios-release": {
+      "ios": {}
+    }
+  }
+}

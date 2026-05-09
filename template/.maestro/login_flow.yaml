@@ -1,0 +1,12 @@
+appId: com.rntemplate.app
+---
+- launchApp
+- tapOn:
+    id: login-email
+- inputText: test@rntemplate.dev
+- tapOn:
+    id: login-password
+- inputText: password123
+- tapOn:
+    id: login-button
+- assertVisible: Home

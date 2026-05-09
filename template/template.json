@@ -1,0 +1,5 @@
+{
+  "name": "RN Feature Template",
+  "description": "Expo + React Native feature-first app with auth example, TanStack Query, tests, Detox, Maestro, Fastlane, and Play release workflow.",
+  "publisher": "Your org"
+}

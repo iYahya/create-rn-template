@@ -1,0 +1,247 @@
+fastlane_version "2.228.0"
+
+require "dotenv"
+Dotenv.load(File.join(__dir__, ".env")) if File.exist?(File.join(__dir__, ".env"))
+
+def android_package_name
+  ENV["ANDROID_PACKAGE_NAME"] || "com.rntemplate.app"
+end
+
+def android_aab_path
+  custom = ENV["ANDROID_AAB_PATH"].to_s
+  if !custom.empty?
+    File.expand_path(custom, File.expand_path("..", __dir__))
+  else
+    File.expand_path(
+      "../android/app/build/outputs/bundle/release/app-release.aab",
+      __dir__
+    )
+  end
+end
+
+def keystore_properties_path
+  File.expand_path("../android/keystore.properties", __dir__)
+end
+
+def ensure_android_release_keystore!
+  return if ENV["SKIP_ANDROID_KEYSTORE_CHECK"] == "true"
+
+  unless File.exist?(keystore_properties_path)
+    UI.user_error!(
+      "Missing android/keystore.properties (release AAB would be debug-signed). " \
+      "Run: bash scripts/generate-release-keystore.sh"
+    )
+  end
+end
+
+def ensure_android_aab!
+  return if File.exist?(android_aab_path)
+
+  explicit_path = !ENV["ANDROID_AAB_PATH"].to_s.empty?
+  no_auto = ENV["FASTLANE_NO_AUTO_BUILD"] == "true"
+
+  if explicit_path || no_auto
+    UI.user_error!(
+      "No AAB at #{android_aab_path}. " \
+      "Run: bundle exec fastlane android build_release " \
+      "(or omit ANDROID_AAB_PATH / FASTLANE_NO_AUTO_BUILD to build automatically before upload)."
+    )
+  end
+
+  UI.important("No AAB found; running Gradle bundleRelease before upload…")
+  ensure_android_release_keystore!
+  gradle(task: "bundleRelease", project_dir: "android")
+
+  unless File.exist?(android_aab_path)
+    UI.user_error!(
+      "Gradle finished but no AAB at #{android_aab_path}. " \
+      "If you use product flavors, set ANDROID_AAB_PATH to the generated .aab path."
+    )
+  end
+end
+
+def play_json_key_path
+  path = ENV["PLAY_JSON_KEY_PATH"].to_s
+  UI.user_error!("Set PLAY_JSON_KEY_PATH in fastlane/.env (Google Play service account JSON).") if path.empty?
+  path
+end
+
+# Draft Play listings only allow API releases with status "draft". Use PLAY_RELEASE_STATUS=completed once the app is live.
+def play_release_status
+  ENV.fetch("PLAY_RELEASE_STATUS", "draft")
+end
+
+def asc_api_key
+  if ENV["ASC_API_KEY_PATH"] && !ENV["ASC_API_KEY_PATH"].to_s.empty?
+    app_store_connect_api_key(
+      key_id: ENV["ASC_API_KEY_ID"],
+      issuer_id: ENV["ASC_API_ISSUER_ID"],
+      key_filepath: ENV["ASC_API_KEY_PATH"],
+      duration: 1200,
+      in_house: false
+    )
+  else
+    app_store_connect_api_key(
+      key_id: ENV["ASC_API_KEY_ID"],
+      issuer_id: ENV["ASC_API_ISSUER_ID"],
+      key_content: ENV["ASC_API_PRIVATE_KEY"],
+      is_key_content_base64: false,
+      duration: 1200,
+      in_house: false
+    )
+  end
+end
+
+def ios_project_path
+  ENV["IOS_XCODEPROJ"] || File.expand_path("../ios/RnTemplateApp.xcodeproj", __dir__)
+end
+
+def ios_scheme
+  ENV["IOS_SCHEME"] || "RnTemplateApp"
+end
+
+def ensure_asc_credentials!
+  ensure_env_vars(env_vars: %w[ASC_API_KEY_ID ASC_API_ISSUER_ID])
+  path_ok = ENV["ASC_API_KEY_PATH"] && !ENV["ASC_API_KEY_PATH"].to_s.empty?
+  key_ok = ENV["ASC_API_PRIVATE_KEY"] && !ENV["ASC_API_PRIVATE_KEY"].to_s.empty?
+  UI.user_error!("Set ASC_API_KEY_PATH or ASC_API_PRIVATE_KEY for App Store Connect API access") unless path_ok || key_ok
+end
+
+def ios_ipa_for_upload
+  path = ENV["IOS_IPA_PATH"].to_s
+  path = Actions.lane_context[SharedValues::IPA_OUTPUT_PATH] if path.empty?
+  UI.user_error!("No IPA found. Run ios build_beta/build_release in this run, or set IOS_IPA_PATH") if path.nil? || path.to_s.empty?
+  path
+end
+
+platform :android do
+  desc "Run tests before deploy"
+  lane :test do
+    sh("npm test -- --watch=false")
+  end
+
+  desc "Build Android release AAB (Gradle bundleRelease)"
+  lane :build_beta do
+    ensure_android_release_keystore!
+    gradle(task: "bundleRelease", project_dir: "android")
+  end
+
+  desc "Upload AAB to Play internal track (runs bundleRelease first if default AAB is missing)"
+  lane :upload_beta do
+    ensure_android_aab!
+    upload_to_play_store(
+      json_key: play_json_key_path,
+      package_name: android_package_name,
+      track: "internal",
+      aab: android_aab_path,
+      release_status: play_release_status,
+      skip_upload_apk: true,
+      skip_upload_aab: false
+    )
+  end
+
+  desc "Build AAB and upload to Play internal track"
+  lane :beta do
+    test
+    build_beta
+    upload_beta
+  end
+
+  desc "Build Android production AAB (same Gradle task; bump versionCode before store upload)"
+  lane :build_release do
+    ensure_android_release_keystore!
+    gradle(task: "bundleRelease", project_dir: "android")
+  end
+
+  desc "Upload AAB to Play (default production; PLAY_TRACK; auto-builds if default AAB missing)"
+  lane :upload_release do
+    ensure_android_aab!
+    upload_to_play_store(
+      json_key: play_json_key_path,
+      package_name: android_package_name,
+      track: ENV.fetch("PLAY_TRACK", "production"),
+      aab: android_aab_path,
+      release_status: play_release_status,
+      skip_upload_apk: true,
+      skip_upload_aab: false
+    )
+  end
+
+  desc "Build and upload Android release to Play"
+  lane :release do
+    test
+    build_release
+    upload_release
+  end
+end
+
+platform :ios do
+  desc "Run tests before deploy"
+  lane :test do
+    sh("npm test -- --watch=false")
+  end
+
+  desc "Build iOS for TestFlight / App Store (requires ios/ from expo prebuild)"
+  lane :build_beta do
+    ensure_asc_credentials!
+    key = asc_api_key
+    build_app(
+      project: ios_project_path,
+      scheme: ios_scheme,
+      export_method: "app-store",
+      api_key: key
+    )
+  end
+
+  desc "Upload latest archive/IPA to TestFlight"
+  lane :upload_beta do
+    ensure_asc_credentials!
+    key = asc_api_key
+    upload_to_testflight(
+      api_key: key,
+      ipa: ios_ipa_for_upload,
+      skip_waiting_for_build_processing: true
+    )
+  end
+
+  desc "Build and upload iOS to TestFlight"
+  lane :beta do
+    test
+    build_beta
+    upload_beta
+  end
+
+  desc "Build iOS App Store IPA (same as beta build; scheme/config should match release)"
+  lane :build_release do
+    ensure_asc_credentials!
+    key = asc_api_key
+    build_app(
+      project: ios_project_path,
+      scheme: ios_scheme,
+      export_method: "app-store",
+      api_key: key
+    )
+  end
+
+  desc "Upload latest IPA to App Store Connect (metadata only via ASC unless you add Deliver files)"
+  lane :upload_release do
+    ensure_asc_credentials!
+    key = asc_api_key
+    upload_to_app_store(
+      api_key: key,
+      ipa: ios_ipa_for_upload,
+      skip_metadata: true,
+      skip_screenshots: true,
+      submit_for_review: ENV["SUBMIT_FOR_REVIEW"] == "true",
+      automatic_release: ENV["AUTOMATIC_RELEASE"] == "true",
+      force: true
+    )
+  end
+
+  desc "Build and upload iOS to the App Store"
+  lane :release do
+    test
+    build_release
+    upload_release
+  end
+end

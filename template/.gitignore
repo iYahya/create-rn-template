@@ -1,0 +1,26 @@
+node_modules
+
+# Never commit npm tokens. Use: npm login  OR  ~/.npmrc with //registry.npmjs.org/:_authToken=...
+.npmrc.local
+
+# After changing the app, run `npm run sync:template` then commit `create-rn-template/template/`
+# so GitHub matches what npm publishes. (Large folder — intentional.)
+.expo
+.expo-shared
+dist
+build
+coverage
+
+.env
+.env.local
+.env.*.local
+.env.fastlane
+fastlane/.env
+fastlane/report.xml
+
+android/.gradle
+android/build
+android/keystore.properties
+android/keystores/
+android/play-upload.json
+ios/build
